@@ -42,13 +42,13 @@ jobs:
         run: |
           cd examples/demo
           docker compose up -d
-          sleep 200
+          sleep 330
           canary-guard analyze -c canary.yaml -f markdown | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Bad canary should be rolled back
         run: |
           cd examples/demo
           CANARY_ERROR_RATE=0.06 CANARY_EXTRA_LATENCY_MS=80 docker compose up -d canary
-          sleep 200
+          sleep 330
           set +e
           canary-guard analyze -c canary.yaml -f markdown | tee -a "$GITHUB_STEP_SUMMARY"
           code=${PIPESTATUS[0]}
@@ -93,7 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Start demo lab
-        run: cd examples/demo && docker compose up -d && sleep 200
+        run: cd examples/demo && docker compose up -d && sleep 330
       - id: guard
         uses: ./
         with:

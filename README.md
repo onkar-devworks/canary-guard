@@ -114,7 +114,7 @@ metrics:
     weight: 2
 ```
 
-## Try the demo (real Prometheus, ~4 minutes)
+## Try the demo (real Prometheus, ~6 minutes)
 
 [`examples/demo`](examples/demo) runs a stable and a canary instance of a small workload
 plus Prometheus. Make the canary bad and watch canary-guard catch it:
@@ -122,7 +122,7 @@ plus Prometheus. Make the canary bad and watch canary-guard catch it:
 ```bash
 cd examples/demo
 CANARY_ERROR_RATE=0.06 CANARY_EXTRA_LATENCY_MS=80 docker compose up -d
-sleep 200
+sleep 330
 canary-guard analyze -c canary.yaml
 ```
 
@@ -138,19 +138,19 @@ VERDICT: ROLLBACK  (score 0.0)
 
 metric                 status    baseline     canary    change        p
 -----------------------------------------------------------------------
-error-rate             fail      0.008711    0.05899   +577.2% 4.822e-13
-    - canary significantly worse (p=0.0000) and 577.2% worse than baseline (tolerance 20.0%)
-    - canary mean 0.0589911 is above the absolute limit 0.05
-latency-p95            fail        0.1383     0.1987    +43.7% 4.824e-13
-    - canary significantly worse (p=0.0000) and 43.7% worse than baseline (tolerance 15.0%)
-latency-mean           fail       0.05647      0.136   +140.9% 4.824e-13
-    - canary significantly worse (p=0.0000) and 140.9% worse than baseline (tolerance 15.0%)
+error-rate             fail       0.01066    0.06333   +494.3% 7.725e-07
+    - canary significantly worse (p=0.0000) and 494.3% worse than baseline (tolerance 50.0%)
+    - canary mean 0.0633256 is above the absolute limit 0.05
+latency-p95            fail        0.1372     0.1988    +44.9% 7.725e-07
+    - canary significantly worse (p=0.0000) and 44.9% worse than baseline (tolerance 15.0%)
+latency-mean           fail       0.05626     0.1364   +142.5% 7.725e-07
+    - canary significantly worse (p=0.0000) and 142.5% worse than baseline (tolerance 15.0%)
 ```
 
 </details>
 
-Prometheus during the same run: the bad canary's 5xx ratio (green) against the stable
-baseline, then the healthy canary redeployed at about 10:17:
+Prometheus during the same session: a healthy canary (green) tracks the stable baseline
+until a bad version is deployed at about 10:42:
 
 ![Canary vs stable error ratio in Prometheus](docs/img/prometheus-canary-vs-stable.png)
 
@@ -166,14 +166,24 @@ VERDICT: PROMOTE  (score 100.0)
 
 metric                 status    baseline     canary    change        p
 -----------------------------------------------------------------------
-error-rate             pass        0.0109   0.008518    -21.9%   0.9983
-latency-p95            pass        0.1404     0.1373     -2.2%   0.9662
-latency-mean           pass       0.05633    0.05619     -0.3%   0.7093
+error-rate             pass       0.01127   0.009724    -13.7%   0.8221
+latency-p95            pass        0.1381     0.1405     +1.7%   0.1103
+latency-mean           pass       0.05633    0.05658     +0.4%   0.1683
 ```
 
 </details>
 
 CI runs exactly this scenario on every push (job **e2e**) and asserts both verdicts.
+
+### Picking `step` and rate windows
+
+The statistical test assumes samples are independent. If `step` is shorter than the
+`rate(...[window])` in your queries, neighbouring samples share most of their data and
+the test becomes over-confident, so identical canaries start "failing". Keep
+`step >= window` (the demo uses `[20s]` with `step: 20s`) and give count-based metrics
+such as error ratios a realistic `tolerance`: at low traffic, a few extra errors are a large
+relative change. CI caught exactly this false positive in an early version of the demo
+config, which is why the e2e job runs both a healthy and a bad canary.
 
 ## Use it in a pipeline
 

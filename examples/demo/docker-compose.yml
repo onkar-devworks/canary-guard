@@ -1,7 +1,7 @@
 # canary-guard lab: a stable and a canary version of a demo workload, scraped by
 # Prometheus. Set CANARY_ERROR_RATE / CANARY_EXTRA_LATENCY_MS to make the canary bad.
 #   docker compose up -d
-#   (wait ~3 minutes for data)
+#   (wait ~5 minutes for data)
 #   canary-guard analyze -c canary.yaml --prometheus-url http://localhost:9090
 services:
   stable:
@@ -11,6 +11,7 @@ services:
     environment:
       ERROR_RATE: "0.01"
       EXTRA_LATENCY_MS: "0"
+      RPS: "100"
 
   canary:
     image: python:3.13-alpine
@@ -19,6 +20,7 @@ services:
     environment:
       ERROR_RATE: "${CANARY_ERROR_RATE:-0.01}"
       EXTRA_LATENCY_MS: "${CANARY_EXTRA_LATENCY_MS:-0}"
+      RPS: "100"
 
   prometheus:
     image: prom/prometheus:v3.5.0
