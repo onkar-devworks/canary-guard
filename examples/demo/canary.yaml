@@ -1,0 +1,45 @@
+# canary-guard config for the demo lab.
+prometheus:
+  url: http://localhost:9090
+
+analysis:
+  lookback: 3m        # how far back to compare
+  step: 5s            # sample resolution
+  min_samples: 10
+  significance: 0.05  # Mann-Whitney U p-value threshold
+  pass_score: 90
+  marginal_score: 75
+
+canary:
+  selector: 'job="demo",track="canary"'
+baseline:
+  selector: 'job="demo",track="stable"'
+
+metrics:
+  - name: error-rate
+    query: |
+      sum(rate(demo_requests_total{$selector,code=~"5.."}[30s]))
+      /
+      sum(rate(demo_requests_total{$selector}[30s]))
+    direction: lower-is-better
+    tolerance: 0.20        # canary may be up to 20% worse than baseline...
+    absolute_limit: 0.05   # ...but never above 5% errors
+    weight: 3
+    critical: true
+
+  - name: latency-p95
+    query: |
+      histogram_quantile(0.95,
+        sum by (le) (rate(demo_request_duration_seconds_bucket{$selector}[30s])))
+    direction: lower-is-better
+    tolerance: 0.15
+    weight: 2
+
+  - name: latency-mean
+    query: |
+      sum(rate(demo_request_duration_seconds_sum{$selector}[30s]))
+      /
+      sum(rate(demo_request_duration_seconds_count{$selector}[30s]))
+    direction: lower-is-better
+    tolerance: 0.15
+    weight: 1

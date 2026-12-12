@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "canary-guard"
+dynamic = ["version"]
+description = "Automated canary analysis for progressive delivery: Prometheus metrics in, promote/rollback verdict out."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Onkar" }]
+dependencies = ["PyYAML>=6.0"]
+keywords = ["sre", "canary", "progressive-delivery", "prometheus", "devops", "ci-cd"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Monitoring",
+  "Topic :: Software Development :: Build Tools",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.11", "types-PyYAML"]
+
+[project.scripts]
+canary-guard = "canary_guard.cli:main"
+
+[tool.hatch.version]
+path = "src/canary_guard/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/canary_guard"]
+
+[tool.pytest.ini_options]
+addopts = "-q --cov=canary_guard --cov-report=term-missing --cov-fail-under=85"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src"]

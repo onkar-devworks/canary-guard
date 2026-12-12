@@ -1,0 +1,36 @@
+# Example: gate a canary rollout on canary-guard before promoting to 100%.
+# Copy into .github/workflows/ of a service repository and adapt the deploy steps.
+name: progressive-deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        required: true
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy canary (10% of traffic)
+        run: ./scripts/deploy.sh canary "${{ inputs.image_tag }}"   # your deploy step
+
+      - name: Canary analysis (3 x 5 minutes)
+        id: guard
+        uses: onkar-devworks/canary-guard@main
+        with:
+          config: deploy/canary.yaml
+          prometheus-url: ${{ vars.PROMETHEUS_URL }}
+          intervals: "3"
+          wait: 5m
+
+      - name: Promote to 100%
+        if: steps.guard.outputs.verdict == 'promote'
+        run: ./scripts/deploy.sh promote "${{ inputs.image_tag }}"
+
+      - name: Roll back canary
+        if: failure()
+        run: ./scripts/deploy.sh rollback-canary

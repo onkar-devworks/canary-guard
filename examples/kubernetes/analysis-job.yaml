@@ -1,0 +1,61 @@
+# Run canary-guard in-cluster, e.g. as a pre-promotion hook (Argo CD PreSync/PostSync,
+# Flux, or a pipeline step that waits on the Job). The Job fails on rollback/inconclusive.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: canary-guard-config
+data:
+  canary.yaml: |
+    prometheus:
+      url: http://prometheus-operated.monitoring.svc:9090
+    analysis:
+      lookback: 10m
+      step: 30s
+    canary:
+      selector: 'namespace="shop",app="checkout",track="canary"'
+    baseline:
+      selector: 'namespace="shop",app="checkout",track="stable"'
+    metrics:
+      - name: error-rate
+        query: |
+          sum(rate(http_requests_total{$selector,code=~"5.."}[1m]))
+          / sum(rate(http_requests_total{$selector}[1m]))
+        tolerance: 0.1
+        absolute_limit: 0.01
+        weight: 3
+        critical: true
+      - name: latency-p99
+        query: |
+          histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{$selector}[1m])))
+        tolerance: 0.2
+        weight: 2
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: canary-analysis
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: canary-guard
+          image: ghcr.io/onkar-devworks/canary-guard:latest
+          args: ["analyze", "-c", "/config/canary.yaml", "--intervals", "3", "--wait", "2m"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: canary-guard-config}

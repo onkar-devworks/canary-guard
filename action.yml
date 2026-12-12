@@ -1,0 +1,67 @@
+name: canary-guard
+description: Automated canary analysis. Compares canary vs baseline metrics in Prometheus and outputs promote / rollback.
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  config:
+    description: Path to the canary-guard YAML config
+    required: true
+  prometheus-url:
+    description: Override the Prometheus URL from the config
+    required: false
+    default: ""
+  intervals:
+    description: Number of analysis intervals (stops early on rollback)
+    required: false
+    default: "1"
+  wait:
+    description: Time between intervals, e.g. 60s
+    required: false
+    default: "60s"
+  fail-on-inconclusive:
+    description: Fail the step when the verdict is inconclusive
+    required: false
+    default: "true"
+
+outputs:
+  verdict:
+    description: promote, rollback or inconclusive
+    value: ${{ steps.analyze.outputs.verdict }}
+  score:
+    description: Weighted score (0-100)
+    value: ${{ steps.analyze.outputs.score }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+    - name: Install canary-guard
+      shell: bash
+      run: pip install --quiet "${{ github.action_path }}"
+    - name: Analyze
+      id: analyze
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        PROM_URL: ${{ inputs.prometheus-url }}
+        INTERVALS: ${{ inputs.intervals }}
+        WAIT: ${{ inputs.wait }}
+        FAIL_ON_INCONCLUSIVE: ${{ inputs.fail-on-inconclusive }}
+      run: |
+        args=(analyze -c "$CONFIG" --intervals "$INTERVALS" --wait "$WAIT")
+        [ -n "$PROM_URL" ] && args+=(--prometheus-url "$PROM_URL")
+        set +e
+        canary-guard "${args[@]}"
+        code=$?
+        set -e
+        case "$code" in
+          0) echo "Canary promoted" ;;
+          1) echo "::error::Canary analysis verdict: ROLLBACK"; exit 1 ;;
+          2) echo "::warning::Canary analysis verdict: INCONCLUSIVE"
+             [ "$FAIL_ON_INCONCLUSIVE" = "true" ] && exit 2 || exit 0 ;;
+          *) echo "::error::canary-guard failed (exit $code)"; exit "$code" ;;
+        esac
